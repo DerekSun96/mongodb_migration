@@ -1,0 +1,21 @@
+{
+  "source": {
+    "uri": "mongodb://htread:xxbhtshmture@10.81.70.27:27017/htgl?authMechanism=DEFAULT&authSource=htgl",
+    "database": "htgl"
+  },
+  "target": {
+    "uri": "mongodb://admin:adminStrongPassW0rD123!@10.82.193.4:27017/",
+    "database": "htgl"
+  },
+  "migration": {
+    "mode": "database",
+    "batch_size": 1000,
+    "ordered": true,
+    "allow_target_non_empty": false,
+    "include_collections": [],
+    "exclude_collections": [],
+    "log_directory": "logs",
+    "progress_log_every": 1000,
+    "use_estimated_counts": true
+  }
+}
