@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MongoDB 迁移工具 — 项目文档</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1a1a2e;
+    --muted: #5a5a7a;
+    --border: #e2e2ea;
+    --accent: #1a56db;
+    --accent-light: #e8effc;
+    --code-bg: #f4f5f9;
+    --table-stripe: #fafafc;
+    --sidebar-bg: #f8f9fc;
+    --sidebar-w: 260px;
+    --warn-bg: #fff8e6;
+    --warn-border: #f0c040;
+    --active-bg: #e8effc;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--fg);
+    background: var(--bg);
+    line-height: 1.7;
+    display: flex;
+  }
+
+  /* ====== Sidebar ====== */
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0;
+    width: var(--sidebar-w);
+    height: 100vh;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 32px 24px 40px;
+    z-index: 10;
+  }
+  .sidebar-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: var(--fg);
+  }
+  .sidebar-version {
+    font-size: .78rem;
+    color: var(--muted);
+    margin-bottom: 24px;
+  }
+  .sidebar nav { font-size: .9rem; }
+  .sidebar nav ol {
+    list-style: none;
+    padding: 0;
+  }
+  .sidebar nav li { margin-bottom: 2px; }
+  .sidebar nav a {
+    display: block;
+    padding: 6px 12px;
+    border-radius: 4px;
+    color: var(--fg);
+    text-decoration: none;
+    transition: background .15s;
+  }
+  .sidebar nav a:hover { background: var(--active-bg); }
+  .sidebar nav a.active {
+    background: var(--active-bg);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .sidebar nav .sub {
+    padding-left: 18px;
+    font-size: .85rem;
+  }
+  .sidebar nav .sub a {
+    color: var(--muted);
+  }
+
+  /* Collapsible TOC */
+  .sidebar nav li.toc-parent > a {
+    position: relative;
+  }
+  .sidebar nav .toggle-arrow {
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: .55rem;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    transition: transform .2s, color .15s;
+    line-height: 1;
+  }
+  .sidebar nav .toggle-arrow:hover {
+    color: var(--fg);
+  }
+  .sidebar nav li.collapsed > ol {
+    display: none;
+  }
+  .sidebar nav li.collapsed > a .toggle-arrow {
+    transform: translateY(-50%) rotate(-90deg);
+  }
+
+  /* ====== Main Content ====== */
+  .main {
+    margin-left: var(--sidebar-w);
+    max-width: 880px;
+    width: 100%;
+    padding: 48px 40px 96px;
+  }
+
+  h1 { font-size: 2rem; font-weight: 700; margin-bottom: 8px; letter-spacing: -.02em; }
+  h1 + p { color: var(--muted); font-size: .95rem; margin-bottom: 40px; }
+  h2 { font-size: 1.35rem; font-weight: 650; margin: 48px 0 16px; padding-bottom: 8px; border-bottom: 2px solid var(--border); }
+  h3 { font-size: 1.1rem; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 1rem; font-weight: 600; margin: 20px 0 8px; }
+
+  p { margin-bottom: 14px; }
+
+  ul, ol { margin: 0 0 16px 22px; }
+  li { margin-bottom: 6px; }
+
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; margin: 16px 0 24px; font-size: .92rem; }
+  thead th {
+    background: var(--code-bg);
+    text-align: left;
+    padding: 10px 14px;
+    font-weight: 600;
+    border-bottom: 2px solid var(--border);
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tbody tr:nth-child(even) { background: var(--table-stripe); }
+
+  /* Code */
+  code {
+    font-family: "SF Mono", "Cascadia Code", "Fira Code", "JetBrains Mono", "Menlo", monospace;
+    font-size: .88em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    font-size: .85rem;
+    line-height: 1.55;
+    margin: 12px 0 20px;
+  }
+  pre code { background: none; padding: 0; border-radius: 0; }
+
+  /* Note block */
+  .note {
+    background: var(--warn-bg);
+    border-left: 3px solid var(--warn-border);
+    padding: 12px 16px;
+    margin: 16px 0;
+    border-radius: 0 6px 6px 0;
+    font-size: .92rem;
+  }
+  .note strong { display: block; margin-bottom: 4px; }
+
+  /* Step numbers */
+  .step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px; height: 24px;
+    background: var(--accent);
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 700;
+    border-radius: 50%;
+    margin-right: 6px;
+    flex-shrink: 0;
+  }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
+
+  /* Sidebar toggle button (mobile) */
+  .sidebar-toggle {
+    display: none;
+    position: fixed;
+    top: 12px; left: 12px;
+    z-index: 20;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    width: 36px; height: 36px;
+    border-radius: 6px;
+    font-size: 1.1rem;
+    cursor: pointer;
+  }
+
+  /* Responsive */
+  @media (max-width: 860px) {
+    .sidebar {
+      transform: translateX(-100%);
+      transition: transform .25s;
+      box-shadow: 2px 0 12px rgba(0,0,0,.1);
+    }
+    .sidebar.open { transform: translateX(0); }
+    .sidebar-toggle { display: flex; align-items: center; justify-content: center; }
+    .main { margin-left: 0; padding: 56px 20px 64px; }
+  }
+</style>
+</head>
+<body>
+
+<button class="sidebar-toggle" onclick="document.querySelector('.sidebar').classList.toggle('open')" aria-label="目录">☰</button>
+
+<!-- ==================== Sidebar ==================== -->
+<aside class="sidebar">
+  <div class="sidebar-title">MongoDB 迁移工具</div>
+  <div class="sidebar-version">v1.0.2</div>
+  <nav>
+    <ol>
+      <li><a href="#overview">1. 项目概述</a></li>
+      <li><a href="#directory">2. 目录结构</a></li>
+      <li><a href="#setup">3. 本地部署</a></li>
+      <li><a href="#docker">4. Docker 部署</a></li>
+      <li><a href="#usage">5. 使用方法</a></li>
+      <li id="toc-config" class="toc-parent collapsed">
+        <a href="#config"><span class="toggle-arrow" onclick="toggleToc(event, 'toc-config')">▼</span>6. 配置文件详解</a>
+        <ol>
+          <li class="sub"><a href="#config-mongo-mongo">6.1 MongoDB → MongoDB</a></li>
+          <li class="sub"><a href="#config-mongo-pg">6.2 MongoDB → PostgreSQL</a></li>
+          <li class="sub"><a href="#config-fields">6.3 字段参考手册</a></li>
+        </ol>
+      </li>
+      <li><a href="#behavior">7. 关键行为说明</a></li>
+      <li><a href="#postgres-schema">8. PostgreSQL 落库结构</a></li>
+    </ol>
+  </nav>
+</aside>
+
+<!-- ==================== Main Content ==================== -->
+<main class="main">
+
+<h1>MongoDB 迁移工具</h1>
+<p>一个简洁的命令行 MongoDB 数据迁移工具，支持 MongoDB → MongoDB 与 MongoDB → PostgreSQL 两种目标。</p>
+
+<!-- ==================== 1. Overview ==================== -->
+<h2 id="overview">1. 项目概述</h2>
+<p>本项目提供两套独立的命令行迁移程序，用于将 MongoDB 集合或整库数据复制到另一 MongoDB 实例或 PostgreSQL 数据库。</p>
+
+<table>
+  <thead><tr><th>迁移方向</th><th>Python 包</th><th>适用场景</th></tr></thead>
+  <tbody>
+    <tr><td><strong>MongoDB → MongoDB</strong></td><td><code>mongo_migrator</code></td><td>集群间数据复制、环境同步、备份恢复</td></tr>
+    <tr><td><strong>MongoDB → PostgreSQL</strong></td><td><code>mongo_to_postgres_migrator</code></td><td>异构归档、JSONB 分析查询、数据仓库接入</td></tr>
+  </tbody>
+</table>
+
+<h3>核心特性</h3>
+<ul>
+  <li><strong>单集合 / 整库</strong>两种迁移模式，通过配置文件 <code>mode</code> 字段切换</li>
+  <li>整库模式下支持<strong>集合白名单</strong>与<strong>黑名单</strong>灵活筛选</li>
+  <li>源 MongoDB <strong>只读不写</strong>，不会修改源端任何数据</li>
+  <li><strong>流式游标读取</strong>（<code>no_cursor_timeout</code>），大集合不会撑爆内存</li>
+  <li><strong>批量写入</strong>，批次大小可配置以平衡吞吐与内存</li>
+  <li>每个集合独立日志文件，便于定位问题</li>
+  <li>迁移完成后<strong>自动数量校验</strong>（源端条数 vs 目标端条数），不匹配时返回非零退出码</li>
+  <li>支持 <strong>Docker</strong> 容器化部署，非 root 用户运行</li>
+</ul>
+
+<h3>依赖</h3>
+<table>
+  <thead><tr><th>Python 包</th><th>版本</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td><code>pymongo</code></td><td>4.12.0</td><td>MongoDB 驱动，两个子包共同使用</td></tr>
+    <tr><td><code>psycopg[binary]</code></td><td>3.2.9</td><td>PostgreSQL 驱动，仅 mongo_to_postgres_migrator 使用</td></tr>
+  </tbody>
+</table>
+
+<!-- ==================== 2. Directory ==================== -->
+<h2 id="directory">2. 目录结构</h2>
+<pre><code>mongodb_migration/
+├── README.md
+├── version                          # 版本号文件
+├── requirements.txt                 # Python 依赖
+├── Dockerfile                       # Docker 镜像构建
+├── docker-entrypoint.sh             # 容器入口脚本
+├── run_docker_migration.sh          # Docker 一键运行脚本
+├── .dockerignore
+├── config/                          # 配置文件目录（含 4 个示例）
+│   ├── mongo_to_mongo.sample.json
+│   ├── mongo_database.sample.json
+│   ├── mongo_to_postgres.sample.json
+│   └── mongo_database_to_postgres.sample.json
+├── mongo_migrator/                  # MongoDB → MongoDB 子程序
+│   ├── config.py                    # 配置数据类与 JSON 加载
+│   ├── cli.py                       # CLI 入口（argparse）
+│   ├── migrator.py                  # 核心迁移逻辑
+│   └── logging_utils.py             # 日志工具
+├── mongo_to_postgres_migrator/      # MongoDB → PostgreSQL 子程序
+│   ├── config.py
+│   ├── cli.py
+│   ├── migrator.py
+│   └── logging_utils.py
+└── logs/                            # 运行时日志输出目录</code></pre>
+
+<!-- ==================== 3. Local Setup ==================== -->
+<h2 id="setup">3. 本地部署</h2>
+
+<h3><span class="step">1</span>进入项目目录</h3>
+<pre><code>cd mongodb_migration</code></pre>
+
+<h3><span class="step">2</span>创建 Python 虚拟环境</h3>
+<pre><code>python3 -m venv .venv</code></pre>
+
+<h3><span class="step">3</span>激活虚拟环境</h3>
+<pre><code>source .venv/bin/activate      # Linux / macOS
+.venv\Scripts\activate         # Windows</code></pre>
+
+<h3><span class="step">4</span>安装依赖</h3>
+<pre><code>pip install -r requirements.txt</code></pre>
+
+<h3><span class="step">5</span>准备配置文件</h3>
+<p>从 <code>config/</code> 目录复制一份示例配置，修改为实际的数据库连接信息：</p>
+<pre><code>cp config/mongo_database.sample.json config/my_migration.json</code></pre>
+
+<h3><span class="step">6</span>执行迁移</h3>
+<pre><code># MongoDB → MongoDB（整库）
+python -m mongo_migrator.cli --config config/my_migration.json
+
+# MongoDB → PostgreSQL（整库）
+python -m mongo_to_postgres_migrator.cli --config config/my_migration.json
+
+# 需要时追加 --drop-target 先清空目标端
+python -m mongo_migrator.cli --config config/my_migration.json --drop-target</code></pre>
+
+<!-- ==================== 4. Docker ==================== -->
+<h2 id="docker">4. Docker 部署</h2>
+
+<h3><span class="step">1</span>构建镜像</h3>
+<pre><code>docker build -t mongo-migrator:latest .</code></pre>
+
+<h3><span class="step">2</span>准备配置文件</h3>
+<p>确保宿主机 <code>config/</code> 目录下存在正确的 JSON 配置文件，<code>logs/</code> 目录可由脚本自动创建。</p>
+
+<h3><span class="step">3</span>运行容器</h3>
+<pre><code>docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -v "$(pwd)/config:/app/config" \
+  -v "$(pwd)/logs:/app/logs" \
+  mongo-migrator:latest \
+  mongo-to-mongo \
+  --config /app/config/your_config.json --drop-target</code></pre>
+
+<h3>使用包装脚本（更简便）</h3>
+<pre><code>chmod +x run_docker_migration.sh
+./run_docker_migration.sh --config /app/config/your_config.json --drop-target
+
+# 切换到 PostgreSQL 模式
+MIGRATOR_MODE=mongo-to-postgres ./run_docker_migration.sh \
+  --config /app/config/your_config.json --drop-target</code></pre>
+
+<div class="note">
+  <strong>提示</strong>
+  镜像以非 root 用户 <code>appuser</code> 运行。传入 <code>--user "$(id -u):$(id -g)"</code> 可使挂载目录的文件权限与宿主机保持一致。
+</div>
+
+<!-- ==================== 5. Usage ==================== -->
+<h2 id="usage">5. 使用方法</h2>
+
+<h3>5.1 CLI 命令格式</h3>
+<pre><code>python -m &lt;module_name&gt;.cli --config &lt;配置文件路径&gt; [--drop-target] [--verbose]</code></pre>
+
+<table>
+  <thead><tr><th>参数</th><th>类型</th><th>必需</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><code>--config</code></td><td>string</td><td><strong>是</strong></td><td>JSON 配置文件路径（绝对或相对路径）</td></tr>
+    <tr><td><code>--drop-target</code></td><td>flag</td><td>否</td><td>迁移前先清空目标端：MongoDB 目标执行 <code>drop()</code>，PostgreSQL 目标执行 <code>TRUNCATE</code></td></tr>
+    <tr><td><code>--verbose</code></td><td>flag</td><td>否</td><td>启用 DEBUG 级别日志输出</td></tr>
+  </tbody>
+</table>
+
+<h3>5.2 四种典型用法</h3>
+<table>
+  <thead><tr><th>场景</th><th>命令</th></tr></thead>
+  <tbody>
+    <tr><td>MongoDB → MongoDB 单集合</td><td><code>python -m mongo_migrator.cli --config config/mongo_to_mongo.sample.json</code></td></tr>
+    <tr><td>MongoDB → MongoDB 整库</td><td><code>python -m mongo_migrator.cli --config config/mongo_database.sample.json</code></td></tr>
+    <tr><td>MongoDB → PostgreSQL 单集合</td><td><code>python -m mongo_to_postgres_migrator.cli --config config/mongo_to_postgres.sample.json</code></td></tr>
+    <tr><td>MongoDB → PostgreSQL 整库</td><td><code>python -m mongo_to_postgres_migrator.cli --config config/mongo_database_to_postgres.sample.json</code></td></tr>
+  </tbody>
+</table>
+
+<h3>5.3 Docker 容器模式选择</h3>
+<p>容器入口脚本通过第一个位置参数或 <code>MIGRATOR_MODE</code> 环境变量决定运行的迁移子程序：</p>
+<table>
+  <thead><tr><th>模式值</th><th>执行程序</th></tr></thead>
+  <tbody>
+    <tr><td><code>mongo-to-mongo</code>（默认）</td><td><code>python -m mongo_migrator.cli</code></td></tr>
+    <tr><td><code>mongo-to-postgres</code></td><td><code>python -m mongo_to_postgres_migrator.cli</code></td></tr>
+  </tbody>
+</table>
+
+<h3>5.4 退出码</h3>
+<table>
+  <thead><tr><th>退出码</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td><code>0</code></td><td>迁移成功，所有集合/表的数量校验均通过</td></tr>
+    <tr><td><code>1</code></td><td>迁移过程中发生异常（如连接失败、配置错误等）</td></tr>
+    <tr><td><code>2</code></td><td>迁移完成，但至少一个集合/表的源端与目标端条数不一致</td></tr>
+  </tbody>
+</table>
+
+<!-- ==================== 6. Config ==================== -->
+<h2 id="config">6. 配置文件详解</h2>
+<p>配置文件为 JSON 格式，由三大段组成：<code>source</code>（源端）、<code>target</code>（目标端）、<code>migration</code>（迁移选项）。两种迁移方向的配置结构略有差异，以下分别说明。</p>
+
+<!-- 6.1 -->
+<h3 id="config-mongo-mongo">6.1 MongoDB → MongoDB 配置</h3>
+
+<h4>单集合迁移示例</h4>
+<pre><code>{
+  "source": {
+    "uri": "mongodb://user:pass@host:27017/db?authMechanism=DEFAULT&authSource=db",
+    "database": "source_db",
+    "collection": "my_collection"
+  },
+  "target": {
+    "uri": "mongodb://user:pass@target_host:27017/",
+    "database": "target_db",
+    "collection": "my_collection"
+  },
+  "migration": {
+    "mode": "collection",
+    "batch_size": 1000,
+    "ordered": true,
+    "allow_target_non_empty": false,
+    "include_collections": [],
+    "exclude_collections": [],
+    "log_directory": "logs",
+    "progress_log_every": 1000,
+    "use_estimated_counts": true
+  }
+}</code></pre>
+
+<h4>整库迁移示例</h4>
+<pre><code>{
+  "source": {
+    "uri": "mongodb://user:pass@host:27017/db?authMechanism=DEFAULT&authSource=db",
+    "database": "source_db"
+  },
+  "target": {
+    "uri": "mongodb://user:pass@target_host:27017/",
+    "database": "target_db"
+  },
+  "migration": {
+    "mode": "database",
+    "batch_size": 1000,
+    "ordered": true,
+    "allow_target_non_empty": false,
+    "include_collections": [],
+    "exclude_collections": [],
+    "log_directory": "logs",
+    "progress_log_every": 1000,
+    "use_estimated_counts": true
+  }
+}</code></pre>
+
+<p><strong>模式约束：</strong></p>
+<ul>
+  <li><code>mode: "collection"</code> 时，<code>source.collection</code> 和 <code>target.collection</code> 为<strong>必填</strong>项</li>
+  <li><code>mode: "database"</code> 时，<code>source.collection</code> 和 <code>target.collection</code> <strong>必须省略</strong>，程序会自动按源集合名推导目标集合名</li>
+</ul>
+
+<!-- 6.2 -->
+<h3 id="config-mongo-pg">6.2 MongoDB → PostgreSQL 配置</h3>
+
+<h4>单集合迁移示例</h4>
+<pre><code>{
+  "source": {
+    "uri": "mongodb://user:pass@host:27017/db?authMechanism=DEFAULT&authSource=db",
+    "database": "source_db",
+    "collection": "my_collection"
+  },
+  "target": {
+    "dsn": "postgresql://user:pass@pg_host:5432/db",
+    "schema": "mongo_import"
+  },
+  "migration": {
+    "mode": "collection",
+    "batch_size": 1000,
+    "allow_target_non_empty": false,
+    "include_collections": [],
+    "exclude_collections": [],
+    "log_directory": "logs/postgres",
+    "progress_log_every": 1000,
+    "use_estimated_counts": true
+  }
+}</code></pre>
+
+<h4>整库迁移示例</h4>
+<pre><code>{
+  "source": {
+    "uri": "mongodb://user:pass@host:27017/db?authMechanism=DEFAULT&authSource=db",
+    "database": "source_db"
+  },
+  "target": {
+    "dsn": "postgresql://user:pass@pg_host:5432/db",
+    "schema": "mongo_import"
+  },
+  "migration": {
+    "mode": "database",
+    "batch_size": 1000,
+    "allow_target_non_empty": false,
+    "include_collections": [],
+    "exclude_collections": [],
+    "log_directory": "logs/postgres",
+    "progress_log_every": 1000,
+    "use_estimated_counts": true
+  }
+}</code></pre>
+
+<p><strong>与 MongoDB → MongoDB 的关键差异：</strong></p>
+<ul>
+  <li><code>target</code> 段使用 <code>dsn</code>（PostgreSQL 连接字符串）替代 <code>uri</code></li>
+  <li><code>target.schema</code> 指定 PostgreSQL schema，默认值为 <code>"mongo_import"</code></li>
+  <li><code>migration</code> 段无 <code>ordered</code> 字段（不适用于 PostgreSQL）</li>
+  <li><code>mode: "database"</code> 时只需省略 <code>source.collection</code>，无 target.collection 约束</li>
+</ul>
+
+<!-- 6.3 -->
+<h3 id="config-fields">6.3 字段参考手册</h3>
+
+<h4>source — 源端配置</h4>
+<table>
+  <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>默认值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>uri</code></td>
+      <td>string</td>
+      <td><strong>是</strong></td>
+      <td>—</td>
+      <td>MongoDB 连接字符串。格式：<code>mongodb://[user:pass@]host:port/[db][?params]</code>。常用参数包括 <code>authMechanism</code>（认证机制，如 <code>DEFAULT</code>、<code>SCRAM-SHA-256</code>）和 <code>authSource</code>（认证数据库名）</td>
+    </tr>
+    <tr>
+      <td><code>database</code></td>
+      <td>string</td>
+      <td><strong>是</strong></td>
+      <td>—</td>
+      <td>源数据库名称</td>
+    </tr>
+    <tr>
+      <td><code>collection</code></td>
+      <td>string</td>
+      <td>按模式</td>
+      <td>—</td>
+      <td>源集合名称。支持带点号的集合名（如 <code>htfj.files</code>）。<code>collection</code> 模式<strong>必填</strong>，<code>database</code> 模式<strong>必须省略</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<h4>target — 目标端配置（MongoDB）</h4>
+<table>
+  <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>默认值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><code>uri</code></td><td>string</td><td><strong>是</strong></td><td>—</td><td>目标 MongoDB 连接字符串，格式同 source.uri</td></tr>
+    <tr><td><code>database</code></td><td>string</td><td><strong>是</strong></td><td>—</td><td>目标数据库名称</td></tr>
+    <tr><td><code>collection</code></td><td>string</td><td>按模式</td><td>—</td><td>目标集合名。<code>collection</code> 模式<strong>必填</strong>，<code>database</code> 模式<strong>必须省略</strong></td></tr>
+  </tbody>
+</table>
+
+<h4>target — 目标端配置（PostgreSQL）</h4>
+<table>
+  <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>默认值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>dsn</code></td>
+      <td>string</td>
+      <td><strong>是</strong></td>
+      <td>—</td>
+      <td>PostgreSQL 连接字符串（libpq 格式）。格式：<code>postgresql://user:pass@host:port/dbname</code></td>
+    </tr>
+    <tr>
+      <td><code>schema</code></td>
+      <td>string</td>
+      <td>否</td>
+      <td><code>"mongo_import"</code></td>
+      <td>PostgreSQL schema 名称。程序会自动创建（<code>CREATE SCHEMA IF NOT EXISTS</code>）</td>
+    </tr>
+  </tbody>
+</table>
+
+<h4>migration — 迁移选项</h4>
+<table>
+  <thead><tr><th>字段</th><th>类型</th><th>默认值</th><th>适用方向</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>mode</code></td>
+      <td>string</td>
+      <td><code>"collection"</code></td>
+      <td>全部</td>
+      <td>迁移模式。可选值：<code>"collection"</code>（单集合）、<code>"database"</code>（整库）</td>
+    </tr>
+    <tr>
+      <td><code>batch_size</code></td>
+      <td>integer</td>
+      <td><code>1000</code></td>
+      <td>全部</td>
+      <td>每批写入的文档数，必须 &gt; 0。调小可降低内存峰值，调大可提升吞吐量</td>
+    </tr>
+    <tr>
+      <td><code>ordered</code></td>
+      <td>boolean</td>
+      <td><code>true</code></td>
+      <td>仅 M→M</td>
+      <td>批量写入时是否保持顺序。<code>true</code> 时遇到错误停止后续写入；<code>false</code> 时跳过失败文档继续写入其余</td>
+    </tr>
+    <tr>
+      <td><code>allow_target_non_empty</code></td>
+      <td>boolean</td>
+      <td><code>false</code></td>
+      <td>全部</td>
+      <td>是否允许目标集合/表已有数据。<code>false</code> 时如目标非空会<strong>直接报错终止</strong>，防止误覆盖。设为 <code>true</code> 则允许追加写入</td>
+    </tr>
+    <tr>
+      <td><code>include_collections</code></td>
+      <td>string[]</td>
+      <td><code>[]</code></td>
+      <td>全部</td>
+      <td><strong>白名单</strong>，仅 <code>database</code> 模式生效。不为空时只迁移列表中指定的集合；为空则迁移全部集合</td>
+    </tr>
+    <tr>
+      <td><code>exclude_collections</code></td>
+      <td>string[]</td>
+      <td><code>[]</code></td>
+      <td>全部</td>
+      <td><strong>黑名单</strong>，仅 <code>database</code> 模式生效。排除列表中指定的集合。白名单先筛选，黑名单再过滤</td>
+    </tr>
+    <tr>
+      <td><code>log_directory</code></td>
+      <td>string</td>
+      <td><code>"logs"</code></td>
+      <td>全部</td>
+      <td>集合级别日志文件的输出目录，程序会自动创建该目录</td>
+    </tr>
+    <tr>
+      <td><code>progress_log_every</code></td>
+      <td>integer</td>
+      <td><code>1000</code></td>
+      <td>全部</td>
+      <td>进度日志打印间隔（按条数），必须 &gt; 0。设为 100 表示每迁移 100 条打印一次进度</td>
+    </tr>
+    <tr>
+      <td><code>use_estimated_counts</code></td>
+      <td>boolean</td>
+      <td><code>true</code></td>
+      <td>全部</td>
+      <td>迁移前是否使用 MongoDB 估算数量（<code>estimated_document_count()</code>）。<code>true</code> 时启动更快但数量不精确；<code>false</code> 时使用精确计数（<code>count_documents({})</code>）但大集合启动会较慢。<strong>此开关仅影响迁移前的规模预估展示，最终校验始终使用精确计数</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<h4>集合筛选逻辑（database 模式）</h4>
+<pre><code>if include_collections 非空:
+    候选 = include_collections ∩ 实际存在的集合
+else:
+    候选 = 全部实际存在的集合
+
+最终迁移集合 = 候选 − exclude_collections</code></pre>
+<div class="note">
+  <strong>注意</strong>
+  最终解析出的集合列表为空时，程序会直接报错终止。日志中会打印解析出的完整集合列表，便于确认筛选结果。
+</div>
+
+<!-- ==================== 7. Behavior ==================== -->
+<h2 id="behavior">7. 关键行为说明</h2>
+
+<table>
+  <thead><tr><th>行为</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><strong>源端只读</strong></td><td>所有操作仅从源 MongoDB 读取数据（<code>find({})</code>），不执行插入、更新或删除操作</td></tr>
+    <tr><td><strong>目标端非空保护</strong></td><td>默认情况下，目标集合/表已有数据时会直接报错终止，防止误覆盖。需显式设置 <code>allow_target_non_empty: true</code> 或添加 <code>--drop-target</code> 参数才能绕过此检查</td></tr>
+    <tr><td><strong>--drop-target 行为</strong></td><td>MongoDB 目标：<code>drop()</code> 整个集合后重新获取引用；PostgreSQL 目标：<code>TRUNCATE TABLE</code> 清空表数据</td></tr>
+    <tr><td><strong>进度日志</strong></td><td>控制台和集合级日志文件都会实时输出迁移进度，按 <code>progress_log_every</code> 设定的间隔打印 "已迁移 N / 总数 M" 信息</td></tr>
+    <tr><td><strong>数量校验</strong></td><td>每个集合迁移完成后，分别统计源端和目标端的文档/行数。全部通过返回退出码 0，任一不匹配返回退出码 2</td></tr>
+    <tr><td><strong>BSON 类型保留</strong></td><td>MongoDB → PostgreSQL 迁移中，文档通过 <code>bson.json_util.dumps</code> 做 Extended JSON 序列化，确保 ObjectId、Date、Binary 等 BSON 特殊类型信息不丢失</td></tr>
+    <tr><td><strong>配置不可变</strong></td><td>配置加载后以 frozen dataclass 形式传递，迁移过程中不可被修改</td></tr>
+  </tbody>
+</table>
+
+<!-- ==================== 8. PG Schema ==================== -->
+<h2 id="postgres-schema">8. PostgreSQL 落库结构</h2>
+
+<p>MongoDB → PostgreSQL 迁移中，每个 MongoDB 集合会被映射为 PostgreSQL 中的一张表，结构如下：</p>
+
+<table>
+  <thead><tr><th>列名</th><th>类型</th><th>约束</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><code>mongo_id</code></td><td><code>TEXT</code></td><td><code>PRIMARY KEY</code></td><td>MongoDB 原始 <code>_id</code> 转字符串，作为表主键</td></tr>
+    <tr><td><code>document</code></td><td><code>JSONB</code></td><td><code>NOT NULL</code></td><td>完整 MongoDB 文档（经 BSON Extended JSON 序列化，保留类型信息）</td></tr>
+    <tr><td><code>source_database</code></td><td><code>TEXT</code></td><td><code>NOT NULL</code></td><td>来源数据库名</td></tr>
+    <tr><td><code>source_collection</code></td><td><code>TEXT</code></td><td><code>NOT NULL</code></td><td>来源集合名</td></tr>
+    <tr><td><code>migrated_at</code></td><td><code>TIMESTAMPTZ</code></td><td><code>NOT NULL DEFAULT NOW()</code></td><td>迁移写入时间戳</td></tr>
+  </tbody>
+</table>
+
+<h4>集合名 → 表名转换规则</h4>
+<pre><code>原始集合名
+    → 非字母数字下划线字符替换为 "_"
+    → 去除首尾下划线
+    → 转为小写
+    → 若结果为空则使用 "mongo_collection" 作为保底名称
+
+示例：
+    htfj.files  →  htfj_files
+    users       →  users
+    My.Col!     →  my_col</code></pre>
+
+<hr>
+<p style="text-align: center; color: var(--muted); font-size: .85rem;">MongoDB 迁移工具 v1.0.2 · 文档基于源码自动生成</p>
+
+</main>
+
+<!-- ==================== Active Nav Highlight ==================== -->
+<script>
+(function() {
+  const navLinks = document.querySelectorAll('.sidebar nav a');
+  const sections = [];
+  navLinks.forEach(a => {
+    const id = a.getAttribute('href');
+    if (id && id.startsWith('#')) {
+      const el = document.getElementById(id.slice(1));
+      if (el) sections.push({ el, a });
+    }
+  });
+
+  function update() {
+    let current = sections[0];
+    for (const s of sections) {
+      if (s.el.getBoundingClientRect().top <= 120) current = s;
+    }
+    navLinks.forEach(a => a.classList.remove('active'));
+    if (current) current.a.classList.add('active');
+  }
+
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+
+  // Close sidebar on mobile when a link is clicked
+  navLinks.forEach(a => {
+    a.addEventListener('click', () => {
+      document.querySelector('.sidebar').classList.remove('open');
+    });
+  });
+})();
+
+// Toggle collapsible TOC items
+function toggleToc(event, id) {
+  event.stopPropagation();
+  event.preventDefault();
+  document.getElementById(id).classList.toggle('collapsed');
+}
+</script>
+
+</body>
+</html>
